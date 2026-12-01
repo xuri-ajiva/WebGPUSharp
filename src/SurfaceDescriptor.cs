@@ -7,9 +7,25 @@ namespace WebGpuSharp;
 public ref partial struct SurfaceDescriptor
 {
     internal ref ChainedStruct _next;
+    internal readonly WGPURefText _canvasSelector;
+    internal readonly bool _hasCanvasSelector;
 
     ///  <inheritdoc cref="SurfaceDescriptorFFI.Label" />
     public WGPURefText Label;
+
+    /// <summary>Describes a browser canvas using a CSS selector. The selector is read during surface creation.</summary>
+    public SurfaceDescriptor(WGPURefText canvasSelector)
+    {
+        _canvasSelector = canvasSelector;
+        _hasCanvasSelector = true;
+    }
+
+    /// <summary>Describes a browser canvas. The selector's UTF-8 data must remain valid during surface creation.</summary>
+    public SurfaceDescriptor(ref EmscriptenSurfaceSourceCanvasHTMLSelectorFFI source)
+    {
+        source.Chain.SType = SType.EmscriptenSurfaceSourceCanvasHTMLSelector;
+        _next = ref source.Chain;
+    }
 
     public SurfaceDescriptor(ref SurfaceSourceXCBWindowFFI source)
     {

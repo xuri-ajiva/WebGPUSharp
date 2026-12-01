@@ -39,13 +39,24 @@ public readonly unsafe partial struct InstanceHandle :
         ref var next = ref descriptor._next;
 
         var labelUtf8Span = ToUtf8Span(descriptor.Label, allocator, addNullTerminator: true);
+        var selectorUtf8 = descriptor._hasCanvasSelector
+            ? ToUtf8Span(descriptor._canvasSelector, allocator, addNullTerminator: false)
+            : default;
 
         fixed (byte* labelPtr = labelUtf8Span)
+        fixed (byte* selectorPtr = selectorUtf8)
         fixed (ChainedStruct* nextPtr = &next)
         {
+            EmscriptenSurfaceSourceCanvasHTMLSelectorFFI canvas = default;
+            if (descriptor._hasCanvasSelector)
+            {
+                canvas.Chain.SType = SType.EmscriptenSurfaceSourceCanvasHTMLSelector;
+                canvas.Selector = StringViewFFI.CreateExplicitlySized(selectorPtr, selectorUtf8.Length);
+            }
+
             SurfaceDescriptorFFI surfaceDescriptor = new()
             {
-                NextInChain = nextPtr,
+                NextInChain = descriptor._hasCanvasSelector ? &canvas.Chain : nextPtr,
                 Label = StringViewFFI.CreateExplicitlySized(labelPtr, labelUtf8Span.Length)
             };
             return WebGPU_FFI.InstanceCreateSurface(this, &surfaceDescriptor);
