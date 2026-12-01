@@ -27,6 +27,8 @@ public sealed class Device :
 
     private Queue? _queueCache;
 
+    protected override void DisposeOwnedResources() => _queueCache?.Dispose();
+
     /// <inheritdoc cref="DeviceHandle.CreateBindGroup(in BindGroupDescriptor)" />
     public BindGroup CreateBindGroup(in BindGroupDescriptor descriptor) =>
         Handle.CreateBindGroup(descriptor).ToSafeHandle()!;
@@ -321,10 +323,11 @@ public sealed class Device :
 
 
     /// <inheritdoc cref="DeviceHandle.GetQueue()" />
+    /// <remarks>The queue is cached and owned by this device, which disposes it; callers don't dispose it.</remarks>
     public Queue GetQueue()
     {
         var queueHandel = Handle.GetQueue();
-        if (_queueCache == null)
+        if (_queueCache == null || _queueCache.IsDisposed)
         {
             return _queueCache = queueHandel.ToSafeHandle(_instance)!;
         }

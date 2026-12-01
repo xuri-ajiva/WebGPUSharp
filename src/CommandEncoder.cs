@@ -7,7 +7,7 @@ using static WebGpuSharp.Marshalling.WebGPUMarshal;
 namespace WebGpuSharp;
 
 /// <inheritdoc cref="CommandEncoderHandle"/>
-public readonly struct CommandEncoder : IEquatable<CommandEncoder>
+public readonly struct CommandEncoder : IEquatable<CommandEncoder>, IDisposable
 {
     private readonly ulong _localToken;
     private readonly CommandEncoderHandle _originalHandle;
@@ -166,6 +166,18 @@ public readonly struct CommandEncoder : IEquatable<CommandEncoder>
         var commandBufferHandle = _originalHandle.Finish();
         ThreadLockedPooledHandle<CommandEncoderHandle>.Return(_pooledHandle);
         return commandBufferHandle.ToSafeHandle();
+    }
+
+    /// <summary>
+    /// Abandons the recording unless <c>Finish</c> already consumed it. Use a <c>using</c> scope so a frame that
+    /// throws halfway releases its encoder immediately instead of on the finalizer thread.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_pooledHandle.IsCurrent(_localToken))
+        {
+            ThreadLockedPooledHandle<CommandEncoderHandle>.Return(_pooledHandle);
+        }
     }
 
     public bool Equals(CommandEncoder other)

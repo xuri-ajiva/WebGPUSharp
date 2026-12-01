@@ -23,6 +23,12 @@ internal readonly struct ThreadLockedPooledHandle<T>
         ThreadLockedPooledHandleItem.Return<T>(ThreadLockedPooledHandle._item);
     }
 
+    /// <summary>
+    /// True while the slot still holds the handle issued with <paramref name="localToken"/>. Once the handle was
+    /// returned, the slot may already serve another encoder under a new token.
+    /// </summary>
+    public readonly bool IsCurrent(ulong localToken) => _item is not null && _item.IsCurrent(localToken);
+
 
     public readonly ulong Token => _item.Token;
 
@@ -50,6 +56,8 @@ internal unsafe sealed class ThreadLockedPooledHandleItem
     private readonly int _owningThreadId;
 
     public ulong Token => _token;
+
+    public bool IsCurrent(ulong localToken) => _token == localToken && _handle != 0;
 
     private ThreadLockedPooledHandleItem(ulong token, nuint handle, delegate*<nuint, void> releaseFunction)
     {

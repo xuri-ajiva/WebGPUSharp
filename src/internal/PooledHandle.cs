@@ -48,6 +48,21 @@ internal unsafe sealed class PooledHandle<T>
         _pool.Enqueue(pooledHandle);
     }
 
+    /// <summary>
+    /// Returns the handle only if it is still the one issued with <paramref name="localToken"/>, so a stale copy
+    /// can never release a handle the pool has since handed to someone else.
+    /// </summary>
+    public static bool TryReturn(PooledHandle<T> pooledHandle, ulong localToken)
+    {
+        if (Interlocked.CompareExchange(ref pooledHandle.Token, 0, localToken) != localToken)
+        {
+            return false;
+        }
+
+        Return(pooledHandle);
+        return true;
+    }
+
     public ulong Token;
     public T Handle;
 

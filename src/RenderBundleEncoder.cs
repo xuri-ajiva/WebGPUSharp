@@ -5,7 +5,7 @@ namespace WebGpuSharp;
 
 /// <inheritdoc cref="RenderBundleEncoderHandle"/>
 public readonly struct RenderBundleEncoder : IEquatable<RenderBundleEncoder>,
-    IBindingCommands, IDebugCommands, IRenderCommands
+    IBindingCommands, IDebugCommands, IRenderCommands, IDisposable
 {
     private readonly ulong _localToken;
     private readonly RenderBundleEncoderHandle _originalHandle;
@@ -90,6 +90,15 @@ public readonly struct RenderBundleEncoder : IEquatable<RenderBundleEncoder>,
         var result = _originalHandle.Finish().ToSafeHandle()!;
         ThreadLockedPooledHandle<RenderBundleEncoderHandle>.Return(_pooledHandle);
         return result;
+    }
+
+    /// <summary>Abandons the encoder unless <c>Finish</c> already consumed it.</summary>
+    public void Dispose()
+    {
+        if (_pooledHandle.IsCurrent(_localToken))
+        {
+            ThreadLockedPooledHandle<RenderBundleEncoderHandle>.Return(_pooledHandle);
+        }
     }
 
     /// <inheritdoc cref="RenderBundleEncoderHandle.InsertDebugMarker(WGPURefText)"/>

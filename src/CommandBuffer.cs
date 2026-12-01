@@ -4,7 +4,7 @@ using WebGpuSharp.Internal;
 namespace WebGpuSharp;
 
 /// <inheritdoc cref="CommandBufferHandle"/>
-public readonly struct CommandBuffer : IEquatable<CommandBuffer>
+public readonly struct CommandBuffer : IEquatable<CommandBuffer>, IDisposable
 {
     internal readonly ulong _localToken;
     internal readonly CommandBufferHandle _originalHandle;
@@ -21,6 +21,15 @@ public readonly struct CommandBuffer : IEquatable<CommandBuffer>
     {
         var newCommandBufferPooledHandle = PooledHandle<CommandBufferHandle>.Get(handle);
         return new CommandBuffer(newCommandBufferPooledHandle);
+    }
+
+    /// <summary>Releases the command buffer unless <c>Queue.Submit</c> already consumed it.</summary>
+    public void Dispose()
+    {
+        if (_pooledHandle is not null)
+        {
+            PooledHandle<CommandBufferHandle>.TryReturn(_pooledHandle, _localToken);
+        }
     }
 
     public bool Equals(CommandBuffer other)

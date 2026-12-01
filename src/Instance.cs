@@ -20,6 +20,13 @@ public sealed class Instance :
         _eventHandler = eventHandler;
     }
 
+    // The event handler polls this instance's futures, so it stops before the instance handle is released.
+    protected override void DisposeOwnedResources()
+    {
+        _eventHandler.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
     /// <summary>
     /// Retrieves an Adapter which matches the given <see cref="RequestAdapterOptions" />.
     /// </summary>

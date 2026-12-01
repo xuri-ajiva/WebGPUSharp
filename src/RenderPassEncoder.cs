@@ -5,7 +5,7 @@ namespace WebGpuSharp;
 
 /// <inheritdoc cref="RenderPassEncoderHandle"/>
 public readonly struct RenderPassEncoder : IEquatable<RenderPassEncoder>,
-     IBindingCommands, IDebugCommands, IRenderCommands
+     IBindingCommands, IDebugCommands, IRenderCommands, IDisposable
 {
     private readonly ulong _localToken;
     private readonly RenderPassEncoderHandle _originalHandle;
@@ -83,6 +83,15 @@ public readonly struct RenderPassEncoder : IEquatable<RenderPassEncoder>,
         _pooledHandle.VerifyToken(_localToken);
         _originalHandle.End();
         ThreadLockedPooledHandle<RenderPassEncoderHandle>.Return(_pooledHandle);
+    }
+
+    /// <summary>Ends the pass unless <see cref="End"/> already did, so a <c>using</c> scope closes it on every path.</summary>
+    public void Dispose()
+    {
+        if (_pooledHandle.IsCurrent(_localToken))
+        {
+            End();
+        }
     }
 
     /// <inheritdoc cref="RenderPassEncoderHandle.EndOcclusionQuery()"/>

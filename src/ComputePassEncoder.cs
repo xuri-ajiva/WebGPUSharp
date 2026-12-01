@@ -7,7 +7,8 @@ namespace WebGpuSharp;
 /// <inheritdoc cref="ComputePassEncoderHandle"/>
 public readonly struct ComputePassEncoder :
     IEquatable<ComputePassEncoder>,
-    IDebugCommands
+    IDebugCommands,
+    IDisposable
 {
     private readonly ulong _localToken;
     private readonly ComputePassEncoderHandle _originalHandle;
@@ -52,6 +53,15 @@ public readonly struct ComputePassEncoder :
         _pooledHandle.VerifyToken(_localToken);
         _originalHandle.End();
         ThreadLockedPooledHandle<ComputePassEncoderHandle>.Return(_pooledHandle);
+    }
+
+    /// <summary>Ends the pass unless <see cref="End"/> already did, so a <c>using</c> scope closes it on every path.</summary>
+    public void Dispose()
+    {
+        if (_pooledHandle.IsCurrent(_localToken))
+        {
+            End();
+        }
     }
 
     /// <inheritdoc cref="ComputePassEncoderHandle.InsertDebugMarker(WGPURefText)"/>
