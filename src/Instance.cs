@@ -20,6 +20,27 @@ public sealed class Instance :
         _eventHandler = eventHandler;
     }
 
+    /// <summary>Returns a managed copy of the WGSL language features available on this instance.</summary>
+    public unsafe WGSLLanguageFeatureName[] GetWGSLLanguageFeatures()
+    {
+        SupportedWGSLLanguageFeaturesFFI features = default;
+        Handle.GetWGSLLanguageFeatures(&features);
+        try
+        {
+            return new ReadOnlySpan<WGSLLanguageFeatureName>(features.Features, checked((int)features.FeatureCount)).ToArray();
+        }
+        finally
+        {
+            if (features.Features != null)
+            {
+                WebGPU_FFI.SupportedWGSLLanguageFeaturesFreeMembers(features);
+            }
+        }
+    }
+
+    /// <summary>Checks whether the instance supports the specified WGSL language feature.</summary>
+    public bool HasWGSLLanguageFeature(WGSLLanguageFeatureName feature) => Handle.HasWGSLLanguageFeature(feature);
+
     // The event handler polls this instance's futures, so it stops before the instance handle is released.
     protected override void DisposeOwnedResources()
     {
