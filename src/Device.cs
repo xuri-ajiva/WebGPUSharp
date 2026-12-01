@@ -29,6 +29,9 @@ public sealed class Device :
 
     protected override void DisposeOwnedResources() => _queueCache?.Dispose();
 
+    /// <inheritdoc cref="DeviceHandle.Destroy"/>
+    public void Destroy() => Handle.Destroy();
+
     /// <inheritdoc cref="DeviceHandle.CreateBindGroup(in BindGroupDescriptor)" />
     public BindGroup CreateBindGroup(in BindGroupDescriptor descriptor) =>
         Handle.CreateBindGroup(descriptor).ToSafeHandle()!;
