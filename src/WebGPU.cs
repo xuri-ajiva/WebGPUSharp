@@ -109,10 +109,9 @@ public static unsafe partial class WebGPU
                 RequiredLimits = descriptor.RequiredLimits.HasValue ? requiredLimitsPtr : null
             };
 
-            var handle = !OperatingSystem.IsBrowser() &&
-                (!descriptor.EnabledToggles.IsEmpty || !descriptor.DisabledToggles.IsEmpty)
-                    ? CreateInstanceWithDawnToggles(&ffiDescriptor, descriptor.EnabledToggles, descriptor.DisabledToggles)
-                    : WebGPU_FFI.CreateInstance(&ffiDescriptor);
+            var handle = OperatingSystem.IsBrowser()
+                ? WebGPU_FFI.CreateInstance(&ffiDescriptor)
+                : CreateNativeInstance(&ffiDescriptor, in descriptor);
             if (handle == InstanceHandle.Null)
             {
                 return null;
@@ -135,17 +134,26 @@ public static unsafe partial class WebGPU
         }
     }
 
-    private static InstanceHandle CreateInstanceWithDawnToggles(InstanceDescriptorFFI* descriptor,
-        ReadOnlySpan<string> enabled, ReadOnlySpan<string> disabled)
+    private static InstanceHandle CreateNativeInstance(InstanceDescriptorFFI* ffiDescriptor, in InstanceDescriptor descriptor)
     {
+        if (descriptor.EnabledToggles.IsEmpty && descriptor.DisabledToggles.IsEmpty)
+        {
+            return CreateNativeInstance(ffiDescriptor, descriptor.DawnOptions);
+        }
+
         WebGpuAllocatorLogicBlock allocatorLogicBlock = default;
         const int stackAllocSize = 128;
         byte* stackMemory = stackalloc byte[stackAllocSize];
         using var allocator = WebGpuMarshallingMemory.GetAllocatorHandle(ref allocatorLogicBlock, stackMemory, stackAllocSize);
-        var toggles = new DawnTogglesDescriptorFFI(enabled, disabled, allocator);
-        descriptor->NextInChain = &toggles.Chain;
-        return WebGPU_FFI.CreateInstance(descriptor);
+        var toggles = new DawnTogglesDescriptorFFI(descriptor.EnabledToggles, descriptor.DisabledToggles, allocator);
+        ffiDescriptor->NextInChain = &toggles.Chain;
+        return CreateNativeInstance(ffiDescriptor, descriptor.DawnOptions);
     }
+
+    private static InstanceHandle CreateNativeInstance(InstanceDescriptorFFI* descriptor, DawnInstanceOptions? options) =>
+        options is { } settings
+            ? DawnInstanceShim.CreateInstance(descriptor, settings)
+            : WebGPU_FFI.CreateInstance(descriptor);
 
     /// <inheritdoc cref="WebGPU_FFI.GetInstanceFeatures(SupportedInstanceFeaturesFFI*)" />
     [SkipLocalsInit]

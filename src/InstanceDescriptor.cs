@@ -11,6 +11,9 @@ public ref struct InstanceDescriptor
     /// <summary>Dawn toggle names to disable. Ignored in browser builds.</summary>
     public ReadOnlySpan<string> DisabledToggles;
 
+    /// <summary>Optional native Dawn instance settings. Ignored in browser builds.</summary>
+    public DawnInstanceOptions? DawnOptions;
+
     public InstanceDescriptor()
     {
     }
