@@ -20,6 +20,9 @@ public ref struct SurfaceConfiguration
     /// <inheritdoc cref="FFI.SurfaceConfigurationFFI.PresentMode" />
     public PresentMode PresentMode = PresentMode.Fifo;
 
+    /// <summary>Optional surface color space and tone mapping settings.</summary>
+    public SurfaceColorManagement? ColorManagement;
+
     public SurfaceConfiguration()
     {
     }

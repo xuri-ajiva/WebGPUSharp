@@ -19,10 +19,14 @@ public unsafe readonly partial struct SurfaceHandle :
     /// <inheritdoc cref="Configure(SurfaceConfigurationFFI*)"/>
     public void Configure(in SurfaceConfiguration configuration)
     {
+        var colorManagement = configuration.ColorManagement.GetValueOrDefault();
+        colorManagement.Chain.SType = SType.SurfaceColorManagement;
+
         fixed (TextureFormat* ViewFormatsPtr = configuration.ViewFormats)
         {
             SurfaceConfigurationFFI surfaceConfigurationFFI = new()
             {
+                NextInChain = configuration.ColorManagement.HasValue ? &colorManagement.Chain : null,
                 Device = GetHandle(configuration.Device),
                 Format = configuration.Format,
                 Usage = configuration.Usage,
