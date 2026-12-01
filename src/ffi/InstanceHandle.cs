@@ -39,8 +39,11 @@ public readonly unsafe partial struct InstanceHandle :
         ref var next = ref descriptor._next;
 
         var labelUtf8Span = ToUtf8Span(descriptor.Label, allocator, addNullTerminator: true);
+        // emdawnwebgpu hands the selector pointer to findCanvasEventTarget, which reads up to a null terminator and
+        // ignores the StringView length.
+        // TODO(verify): confirm in a browser build that a canvas selector resolves; only the port source was read.
         var selectorUtf8 = descriptor._hasCanvasSelector
-            ? ToUtf8Span(descriptor._canvasSelector, allocator, addNullTerminator: false)
+            ? ToUtf8Span(descriptor._canvasSelector, allocator, addNullTerminator: true)
             : default;
 
         fixed (byte* labelPtr = labelUtf8Span)
