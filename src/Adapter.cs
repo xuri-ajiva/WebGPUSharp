@@ -104,11 +104,20 @@ public sealed class Adapter :
         fixed (FeatureName* requiredFeaturesPtr = descriptor.RequiredFeatures)
         fixed (Limits* requiredLimitsPtr = &Nullable.GetValueRefOrDefaultRef(in descriptor.RequiredLimits))
         {
+            DawnTogglesDescriptorFFI toggles = default;
+            ChainedStruct* nextInChain = null;
+            if (!OperatingSystem.IsBrowser() && (!descriptor.EnabledToggles.IsEmpty || !descriptor.DisabledToggles.IsEmpty))
+            {
+                toggles = new DawnTogglesDescriptorFFI(descriptor.EnabledToggles, descriptor.DisabledToggles, allocator);
+                nextInChain = &toggles.Chain;
+            }
+
             var deviceLostUserData = descriptor.DeviceLostCallback != null ? AllocUserData(descriptor.DeviceLostCallback) : null;
             var uncapturedErrorUserData = descriptor.UncapturedErrorCallback != null ? AllocUserData(descriptor.UncapturedErrorCallback) : null;
 
             DeviceDescriptorFFI deviceDescriptorFFI = new()
             {
+                NextInChain = nextInChain,
                 Label = StringViewFFI.CreateExplicitlySized(deviceDescriptorLabelPtr, labelUtf8Span.Length),
                 RequiredFeatures = requiredFeaturesPtr,
                 RequiredFeatureCount = (uint)descriptor.RequiredFeatures.Length,

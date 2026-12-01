@@ -14,6 +14,12 @@ public ref partial struct DeviceDescriptor
     /// <inheritdoc cref="FFI.DeviceDescriptorFFI.DefaultQueue"/>
     public QueueDescriptor DefaultQueue;
 
+    /// <summary>Dawn toggle names to enable. Ignored in browser builds.</summary>
+    public ReadOnlySpan<string> EnabledToggles;
+
+    /// <summary>Dawn toggle names to disable. Ignored in browser builds.</summary>
+    public ReadOnlySpan<string> DisabledToggles;
+
     /// <inheritdoc cref="FFI.DeviceDescriptorFFI.DeviceLostCallbackInfo"/>
     public Action<DeviceLostReason, ReadOnlySpan<byte>>? DeviceLostCallback;
     /// <inheritdoc cref="FFI.DeviceDescriptorFFI.UncapturedErrorCallbackInfo"/>

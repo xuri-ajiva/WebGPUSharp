@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using WebGpuSharp.FFI;
+using WebGpuSharp.Marshalling;
 using WebGPUSharp.Internal;
 
 namespace WebGpuSharp;
@@ -99,16 +100,19 @@ public static unsafe partial class WebGPU
         fixed (InstanceLimits* requiredLimitsPtr = &Nullable.GetValueRefOrDefaultRef(in descriptor.RequiredLimits))
         fixed (InstanceFeatureName* featuresPtr = requiredFeatures)
         {
-            nuint featureCount = (nuint)descriptor.RequiredFeatures.Length;
+            nuint featureCount = (nuint)requiredFeatures.Length;
 
             InstanceDescriptorFFI ffiDescriptor = new()
             {
                 RequiredFeatureCount = featureCount,
                 RequiredFeatures = featureCount == 0 ? null : featuresPtr,
-                RequiredLimits = requiredLimitsPtr
+                RequiredLimits = descriptor.RequiredLimits.HasValue ? requiredLimitsPtr : null
             };
 
-            InstanceHandle handle = WebGPU_FFI.CreateInstance(&ffiDescriptor);
+            var handle = !OperatingSystem.IsBrowser() &&
+                (!descriptor.EnabledToggles.IsEmpty || !descriptor.DisabledToggles.IsEmpty)
+                    ? CreateInstanceWithDawnToggles(&ffiDescriptor, descriptor.EnabledToggles, descriptor.DisabledToggles)
+                    : WebGPU_FFI.CreateInstance(&ffiDescriptor);
             if (handle == InstanceHandle.Null)
             {
                 return null;
@@ -129,6 +133,18 @@ public static unsafe partial class WebGPU
 
             return new Instance(handle, eventHandler);
         }
+    }
+
+    private static InstanceHandle CreateInstanceWithDawnToggles(InstanceDescriptorFFI* descriptor,
+        ReadOnlySpan<string> enabled, ReadOnlySpan<string> disabled)
+    {
+        WebGpuAllocatorLogicBlock allocatorLogicBlock = default;
+        const int stackAllocSize = 128;
+        byte* stackMemory = stackalloc byte[stackAllocSize];
+        using var allocator = WebGpuMarshallingMemory.GetAllocatorHandle(ref allocatorLogicBlock, stackMemory, stackAllocSize);
+        var toggles = new DawnTogglesDescriptorFFI(enabled, disabled, allocator);
+        descriptor->NextInChain = &toggles.Chain;
+        return WebGPU_FFI.CreateInstance(descriptor);
     }
 
     /// <inheritdoc cref="WebGPU_FFI.GetInstanceFeatures(SupportedInstanceFeaturesFFI*)" />
