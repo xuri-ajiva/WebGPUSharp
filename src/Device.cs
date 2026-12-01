@@ -19,15 +19,48 @@ public sealed class Device :
 {
 
     private readonly Instance _instance;
+    private readonly DeviceCallbacks? _callbacks;
 
-    private Device(DeviceHandle handle, Instance instance) : base(handle)
+    internal Device(DeviceHandle handle, Instance instance, DeviceCallbacks? callbacks = null) : base(handle)
     {
         _instance = instance;
+        _callbacks = callbacks;
     }
 
     private Queue? _queueCache;
 
-    protected override void DisposeOwnedResources() => _queueCache?.Dispose();
+    protected override void DisposeOwnedResources()
+    {
+        if (_callbacks is { } callbacks)
+        {
+            lock (callbacks)
+            {
+                callbacks.ReleaseManagedCallbacks();
+            }
+        }
+
+        _queueCache?.Dispose();
+    }
+
+    /// <summary>
+    /// Sets the Dawn logging callback for a device created by a managed <see cref="Adapter"/> request.
+    /// Pass <see langword="null"/> to stop receiving messages. Callbacks run on the thread pool and can outlive
+    /// replacement, device loss, or disposal if they have already been queued.
+    /// </summary>
+    /// <exception cref="NotSupportedException">This requires native Dawn and a managed device request.</exception>
+    public void SetLoggingCallback(Action<LoggingType, ReadOnlySpan<byte>>? callback)
+    {
+        if (OperatingSystem.IsBrowser() || _callbacks is not { } callbacks)
+        {
+            throw new NotSupportedException("Device logging requires native Dawn and a managed device request.");
+        }
+
+        lock (callbacks)
+        {
+            ObjectDisposedException.ThrowIf(IsDisposed, this);
+            callbacks.SetLoggingCallback(Handle, callback);
+        }
+    }
 
     /// <inheritdoc cref="DeviceHandle.Destroy"/>
     public void Destroy() => Handle.Destroy();

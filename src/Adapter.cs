@@ -42,46 +42,18 @@ public sealed class Adapter :
     /// <inheritdoc cref="AdapterHandle.HasFeature(FeatureName)"/>
     public bool HasFeature(FeatureName feature) => Handle.HasFeature(feature);
 
-    private unsafe Future RequestDevice(
+    private Future RequestDevice(
         CallbackMode mode,
         Action<RequestDeviceStatus, Device?, ReadOnlySpan<byte>>? callback,
-        TaskCompletionSource<Device>? tcs)
-    {
-        Debug.Assert(callback != null || tcs != null, "Either callback or tcs must be provided.");
-        Debug.Assert(!(callback != null && tcs != null), "Only one of callback or tcs should be provided.");
-
-        void* userdata1;
-        void* userdata2 = AllocUserData(_instance);
-        delegate* unmanaged[Cdecl]<RequestDeviceStatus, DeviceHandle, StringViewFFI, void*, void*, void> callbackFunction;
-        if (callback != null)
-        {
-            userdata1 = AllocUserData(callback);
-            callbackFunction = &RequestDeviceFunctions.DelegateCallback;
-        }
-        else
-        {
-            userdata1 = AllocUserData(tcs!);
-            callbackFunction = &RequestDeviceFunctions.TaskCallback;
-        }
-
-        return WebGPU_FFI.AdapterRequestDevice(
-             adapter: Handle,
-             descriptor: null,
-             callbackInfo: new()
-             {
-                 Mode = mode,
-                 Callback = callbackFunction,
-                 Userdata1 = userdata1,
-                 Userdata2 = userdata2
-             }
-         );
-    }
+        TaskCompletionSource<Device>? tcs) =>
+        RequestDevice(new DeviceDescriptor(), mode, callback, tcs, useDefaultErrorCallback: true);
 
     private unsafe Future RequestDevice(
         in DeviceDescriptor descriptor,
         CallbackMode mode,
         Action<RequestDeviceStatus, Device?, ReadOnlySpan<byte>>? callback,
-        TaskCompletionSource<Device>? tcs)
+        TaskCompletionSource<Device>? tcs,
+        bool useDefaultErrorCallback = false)
     {
         Debug.Assert(callback != null || tcs != null, "Either callback or tcs must be provided.");
         Debug.Assert(!(callback != null && tcs != null), "Only one of callback or tcs should be provided.");
@@ -112,8 +84,8 @@ public sealed class Adapter :
                 nextInChain = &toggles.Chain;
             }
 
-            var deviceLostUserData = descriptor.DeviceLostCallback != null ? AllocUserData(descriptor.DeviceLostCallback) : null;
-            var uncapturedErrorUserData = descriptor.UncapturedErrorCallback != null ? AllocUserData(descriptor.UncapturedErrorCallback) : null;
+            var adapter = Handle;
+            var callbacks = new DeviceCallbacks(descriptor.DeviceLostCallback, descriptor.UncapturedErrorCallback);
 
             DeviceDescriptorFFI deviceDescriptorFFI = new()
             {
@@ -125,21 +97,12 @@ public sealed class Adapter :
                 DefaultQueue = {
                     Label = StringViewFFI.CreateExplicitlySized(queueLabelPtr, queueLabelUtf8Span.Length)
                 },
-                DeviceLostCallbackInfo = {
-                    Mode = CallbackMode.AllowSpontaneous,
-                    Callback = &DeviceLostFunctions.DelegateCallback,
-                    Userdata1 = deviceLostUserData,
-                    Userdata2 = null
-                },
-                UncapturedErrorCallbackInfo = {
-                    Callback = &DeviceErrorFunctions.DelegateCallback,
-                    Userdata1 = uncapturedErrorUserData,
-                    Userdata2 = null
-                }
+                DeviceLostCallbackInfo = callbacks.LostInfo,
+                UncapturedErrorCallbackInfo = useDefaultErrorCallback ? default : callbacks.ErrorInfo,
             };
 
             void* userdata1;
-            void* userdata2 = AllocUserData(_instance);
+            void* userdata2 = AllocUserData((_instance, callbacks));
             delegate* unmanaged[Cdecl]<RequestDeviceStatus, DeviceHandle, StringViewFFI, void*, void*, void> callbackFunction;
             if (callback != null)
             {
@@ -152,17 +115,27 @@ public sealed class Adapter :
                 callbackFunction = &RequestDeviceFunctions.TaskCallback;
             }
 
-            return WebGPU_FFI.AdapterRequestDevice(
-                 adapter: Handle,
-                 descriptor: &deviceDescriptorFFI,
-                 callbackInfo: new()
-                 {
-                     Mode = mode,
-                     Callback = callbackFunction,
-                     Userdata1 = userdata1,
-                     Userdata2 = userdata2
-                 }
-             );
+            try
+            {
+                return WebGPU_FFI.AdapterRequestDevice(
+                     adapter: adapter,
+                     descriptor: &deviceDescriptorFFI,
+                     callbackInfo: new()
+                     {
+                         Mode = mode,
+                         Callback = callbackFunction,
+                         Userdata1 = userdata1,
+                         Userdata2 = userdata2
+                     }
+                 );
+            }
+            catch
+            {
+                callbacks.CancelRegistration();
+                FreeUserData(userdata1);
+                FreeUserData(userdata2);
+                throw;
+            }
         }
     }
 
@@ -346,14 +319,14 @@ file static class RequestDeviceFunctions
         try
         {
             var callback = (Action<RequestDeviceStatus, Device?, ReadOnlySpan<byte>>?)ConsumeUserDataIntoObject(userdata1);
-            var instance = (Instance?)ConsumeUserDataIntoObject(userdata2);
+            var (instance, callbacks) = ((Instance, DeviceCallbacks))ConsumeUserDataIntoObject(userdata2)!;
             if (callback == null || instance == null)
             {
                 return;
             }
 
 
-            callback(status, device.ToSafeHandle(instance)!, message.AsSpan());
+            callback(status, device == DeviceHandle.Null ? null! : new Device(device, instance, callbacks), message.AsSpan());
         }
         catch
         {
@@ -369,7 +342,7 @@ file static class RequestDeviceFunctions
         try
         {
             var tcs = (TaskCompletionSource<Device>?)ConsumeUserDataIntoObject(userdata1);
-            var instance = (Instance?)ConsumeUserDataIntoObject(userdata2);
+            var (instance, callbacks) = ((Instance, DeviceCallbacks))ConsumeUserDataIntoObject(userdata2)!;
 
             if (tcs == null || instance == null)
             {
@@ -378,7 +351,7 @@ file static class RequestDeviceFunctions
             switch (status)
             {
                 case RequestDeviceStatus.Success:
-                    tcs.SetResult(device.ToSafeHandle(instance)!);
+                    tcs.SetResult(device == DeviceHandle.Null ? null! : new Device(device, instance, callbacks));
                     break;
                 case RequestDeviceStatus.Error:
                 case RequestDeviceStatus.CallbackCancelled:
@@ -386,88 +359,6 @@ file static class RequestDeviceFunctions
                     tcs.SetException(new WebGPUException(Encoding.UTF8.GetString(message.AsSpan())));
                     break;
             }
-        }
-        catch
-        {
-            // Swallow exceptions to avoid crashing native code
-        }
-    }
-}
-
-file static class DeviceLostFunctions
-{
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    public static unsafe void DelegateCallback(
-      DeviceHandle* device, DeviceLostReason lostReason, StringViewFFI message, void* userdata, void* _)
-    {
-        try
-        {
-            var callback = (Action<DeviceHandle, DeviceLostReason, ReadOnlySpan<byte>>?)ConsumeUserDataIntoObject(userdata);
-
-            if (callback == null)
-            {
-                return;
-            }
-            var length = message.Length;
-            var arraySegment = new ArraySegment<byte>(ArrayPool<byte>.Shared.Rent((int)length), 0, (int)length);
-            message.AsSpan().CopyTo(arraySegment);
-            ThreadPool.UnsafeQueueUserWorkItem(
-                state: (*device, lostReason, arraySegment, callback),
-                callBack: static state =>
-                {
-                    var (device, lostReason, arraySegment, callback) = state;
-                    try
-                    {
-                        callback(device, lostReason, arraySegment.AsSpan());
-                    }
-                    finally
-                    {
-                        ArrayPool<byte>.Shared.Return(arraySegment.Array!);
-                    }
-                },
-                preferLocal: false
-            );
-        }
-        catch
-        {
-            // Swallow exceptions to avoid crashing native code
-        }
-    }
-}
-
-file static class DeviceErrorFunctions
-{
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    public static unsafe void DelegateCallback(
-      DeviceHandle* device, ErrorType type, StringViewFFI message, void* userdata, void* _)
-    {
-        try
-        {
-            var callback = (Action<DeviceHandle, ErrorType, ReadOnlySpan<byte>>?)GetObjectFromUserData(userdata);
-
-            if (callback == null)
-            {
-                return;
-            }
-            var length = message.Length;
-            var arraySegment = new ArraySegment<byte>(ArrayPool<byte>.Shared.Rent((int)length), 0, (int)length);
-            message.AsSpan().CopyTo(arraySegment);
-            ThreadPool.UnsafeQueueUserWorkItem(
-                state: (*device, type, arraySegment, callback),
-                callBack: static state =>
-                {
-                    var (device, type, arraySegment, callback) = state;
-                    try
-                    {
-                        callback(device, type, arraySegment.AsSpan());
-                    }
-                    finally
-                    {
-                        ArrayPool<byte>.Shared.Return(arraySegment.Array!);
-                    }
-                },
-                preferLocal: false
-            );
         }
         catch
         {
