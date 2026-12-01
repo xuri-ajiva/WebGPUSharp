@@ -26,6 +26,12 @@ public sealed class Adapter :
     /// <inheritdoc cref="AdapterHandle.GetInfo()"/>
     public AdapterInfo GetInfo() => Handle.GetInfo()!;
 
+    /// <inheritdoc cref="AdapterHandle.GetDiagnostics()"/>
+    public AdapterDiagnostics GetDiagnostics() => Handle.GetDiagnostics();
+
+    /// <inheritdoc cref="AdapterHandle.GetFormatCapabilities(TextureFormat)"/>
+    public AdapterFormatCapabilities? GetFormatCapabilities(TextureFormat format) => Handle.GetFormatCapabilities(format);
+
     /// <inheritdoc cref="AdapterHandle.GetLimits(out Limits)"/>
     public bool GetLimits(out Limits limits) => Handle.GetLimits(out limits);
 
